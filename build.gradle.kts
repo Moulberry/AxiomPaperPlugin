@@ -80,7 +80,7 @@ tasks {
                 "name" to project.name,
                 "version" to project.version,
                 "description" to project.description,
-                "apiVersion" to "26.2"
+                "apiVersion" to "26.3"
         )
         inputs.properties(props)
         filesMatching("plugin.yml") {
