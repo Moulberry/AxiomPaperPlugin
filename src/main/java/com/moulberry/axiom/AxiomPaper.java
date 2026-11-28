@@ -123,6 +123,8 @@ public class AxiomPaper extends JavaPlugin implements Listener {
     private int checkAxiomEnableDisableTimer = 0;
 
     private final Map<Identifier, PacketHandler> supportedServerboundPackets = new LinkedHashMap<>();
+    private final Map<Identifier, AxiomPermission> protocolPermissions = new HashMap<>();
+    private final Map<UUID, List<Identifier>> playerSupportedPackets = new HashMap<>();
 
     @Override
     public void onEnable() {
@@ -193,30 +195,30 @@ public class AxiomPaper extends JavaPlugin implements Listener {
 
         registerPacketHandler("hello", new HelloPacketListener(this), msg);
         registerPacketHandler("set_gamemode", new SetGamemodePacketListener(this), msg);
-        registerPacketHandler("set_fly_speed", new SetFlySpeedPacketListener(this), msg);
-        registerPacketHandler("teleport", new TeleportPacketListener(this), msg);
-        registerPacketHandler("set_world_time", new SetTimePacketListener(this), msg);
-        registerPacketHandler("set_no_physical_trigger", new SetNoPhysicalTriggerPacketListener(this), msg);
+        registerPacketHandler("set_fly_speed", new SetFlySpeedPacketListener(this), msg, AxiomPermission.PLAYER_SPEED);
+        registerPacketHandler("teleport", new TeleportPacketListener(this), msg, AxiomPermission.PLAYER_TELEPORT);
+        registerPacketHandler("set_world_time", new SetTimePacketListener(this), msg, AxiomPermission.WORLD_TIME);
+        registerPacketHandler("set_no_physical_trigger", new SetNoPhysicalTriggerPacketListener(this), msg, AxiomPermission.PLAYER_SETNOPHYSICALTRIGGER);
         registerPacketHandler("set_world_property", new SetWorldPropertyListener(this), msg);
 
-        registerPacketHandler("request_chunk_data", new RequestChunkDataPacketListener(this), msg);
-        registerPacketHandler("request_entity_data", new RequestEntityDataPacketListener(this), msg);
+        registerPacketHandler("request_chunk_data", new RequestChunkDataPacketListener(this), msg, AxiomPermission.CHUNK_REQUEST);
+        registerPacketHandler("request_entity_data", new RequestEntityDataPacketListener(this), msg, AxiomPermission.ENTITY_REQUESTDATA);
 
-        registerPacketHandler("spawn_entity", new SpawnEntityPacketListener(this), msg);
-        registerPacketHandler("manipulate_entity", new ManipulateEntityPacketListener(this), msg);
-        registerPacketHandler("delete_entity", new DeleteEntityPacketListener(this), msg);
-        registerPacketHandler("marker_nbt_request", new MarkerNbtRequestPacketListener(this), msg);
+        registerPacketHandler("spawn_entity", new SpawnEntityPacketListener(this), msg, AxiomPermission.ENTITY_SPAWN);
+        registerPacketHandler("manipulate_entity", new ManipulateEntityPacketListener(this), msg, AxiomPermission.ENTITY_MANIPULATE);
+        registerPacketHandler("delete_entity", new DeleteEntityPacketListener(this), msg, AxiomPermission.ENTITY_DELETE);
+        registerPacketHandler("marker_nbt_request", new MarkerNbtRequestPacketListener(this), msg, AxiomPermission.ENTITY_REQUESTDATA);
 
         registerPacketHandler("set_block", new SetBlockPacketListener(this), msg);
         registerPacketHandler("set_buffer", new SetBlockBufferPacketListener(this), msg);
-        registerPacketHandler("tick_blocks", new TickBlocksPacketListener(this), msg);
+        registerPacketHandler("tick_blocks", new TickBlocksPacketListener(this), msg, AxiomPermission.BUILD_DANGEROUS_TICK);
 
         if (allowServerBlueprints) {
-            registerPacketHandler("upload_blueprint", new UploadBlueprintPacketListener(this), msg);
-            registerPacketHandler("request_blueprint", new BlueprintRequestPacketListener(this), msg);
+            registerPacketHandler("upload_blueprint", new UploadBlueprintPacketListener(this), msg, AxiomPermission.BLUEPRINT_UPLOAD);
+            registerPacketHandler("request_blueprint", new BlueprintRequestPacketListener(this), msg, AxiomPermission.BLUEPRINT_REQUEST);
         }
         if (this.allowAnnotations) {
-            registerPacketHandler("annotation_update", new UpdateAnnotationPacketListener(this), msg);
+            registerPacketHandler("annotation_update", new UpdateAnnotationPacketListener(this), msg, AxiomPermission.ANNOTATION_CREATE);
         }
 
         if (allowServerBlueprints) {
@@ -435,6 +437,7 @@ public class AxiomPaper extends JavaPlugin implements Listener {
             this.paletteOnlyAxiomPlayers.retainAll(stillActiveAxiomPlayers);
             this.availableDispatchSends.keySet().retainAll(stillActiveAxiomPlayers);
             this.playerRestrictions.keySet().retainAll(stillActiveAxiomPlayers);
+            this.playerSupportedPackets.keySet().retainAll(stillActiveAxiomPlayers);
             this.playerBlockRegistry.keySet().retainAll(stillActiveAxiomPlayers);
             this.playerProtocolVersion.keySet().retainAll(stillActiveAxiomPlayers);
             this.lastPlotBoundsForPlayers.keySet().retainAll(stillActiveAxiomPlayers);
@@ -464,7 +467,7 @@ public class AxiomPaper extends JavaPlugin implements Listener {
     }
 
     public void handleTunnelBuffer(Player player, byte[] bytes) {
-        if (!this.canUseAxiom(player)) {
+        if (!this.activeAxiomPlayers.contains(player.getUniqueId())) {
             return;
         }
         if (bytes.length > this.configuration.getInt("tunnel-split-size", 31000)) {
@@ -481,7 +484,7 @@ public class AxiomPaper extends JavaPlugin implements Listener {
             FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(bytes));
             buf.skipBytes(1);
             this.handleTunnelPacket(player, buf);
-        } else {
+        } else if (this.canUseAxiom(player)) {
             if (isFirst) {
                 this.skipCurrentTunnelPacket.remove(player.getUniqueId());
             } else if (this.skipCurrentTunnelPacket.contains(player.getUniqueId())) {
@@ -525,6 +528,9 @@ public class AxiomPaper extends JavaPlugin implements Listener {
         var handler = this.supportedServerboundPackets.get(identifier);
         if (handler == null) {
             player.kick(Component.text("Axiom: Sent packet that was unregistered"));
+            return;
+        }
+        if (!this.canUseAxiom(player) && !(handler instanceof SetBlockPacketListener)) {
             return;
         }
 
@@ -618,7 +624,31 @@ public class AxiomPaper extends JavaPlugin implements Listener {
             return;
         }
 
-        // Enable packet
+        UUID uuid = player.getUniqueId();
+        this.playerPermissions.remove(uuid);
+        this.playerRestrictions.remove(uuid);
+
+        if (this.shouldBePaletteOnly(player)) {
+            this.paletteOnlyAxiomPlayers.add(uuid);
+        } else {
+            this.paletteOnlyAxiomPlayers.remove(uuid);
+        }
+
+        List<Identifier> supportedPackets = this.calculateSupportedPackets(player);
+        this.sendEnable(player, supportedPackets);
+        this.playerSupportedPackets.put(uuid, supportedPackets);
+
+        this.activeAxiomPlayers.add(uuid);
+        this.pendingHandshakeIds.removeLong(uuid);
+
+        this.tickPlayer(player, true);
+
+        if (!this.paletteOnlyAxiomPlayers.contains(uuid)) {
+            this.sendInitialPackets(player);
+        }
+    }
+
+    private void sendEnable(Player player, List<Identifier> supportedPackets) {
         RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), MinecraftServer.getServer().registryAccess());
         buf.writeBoolean(true);
         buf.writeByte(0); // ServerConfig version
@@ -627,28 +657,20 @@ public class AxiomPaper extends JavaPlugin implements Listener {
         buf.writeInt(this.configuration.getInt("maximum-tunnel-packet-size", 2097152)); // Maximum tunnel packet size
         buf.writeVarInt(0); // No blockWithCustomData
         buf.writeVarInt(0); // No ignoreRotationSet
-        NetworkHelper.writeCollection(buf, this.supportedServerboundPackets.keySet(), FriendlyByteBuf::writeIdentifier);
+        NetworkHelper.writeCollection(buf, supportedPackets, FriendlyByteBuf::writeIdentifier);
+        VersionHelper.sendCustomPayload(player, "axiom:enable", ByteBufUtil.getBytes(buf));
+    }
 
-        byte[] enableBytes = ByteBufUtil.getBytes(buf);
-        VersionHelper.sendCustomPayload(player, "axiom:enable", enableBytes);
-
-        this.activeAxiomPlayers.add(player.getUniqueId());
-        this.pendingHandshakeIds.removeLong(player.getUniqueId());
-
-        this.playerPermissions.remove(player.getUniqueId());
-        this.playerRestrictions.remove(player.getUniqueId());
-
-        if (this.shouldBePaletteOnly(player)) {
-            this.paletteOnlyAxiomPlayers.add(player.getUniqueId());
-        } else {
-            this.paletteOnlyAxiomPlayers.remove(player.getUniqueId());
+    private List<Identifier> calculateSupportedPackets(Player player) {
+        boolean paletteOnly = this.paletteOnlyAxiomPlayers.contains(player.getUniqueId());
+        List<Identifier> supportedPackets = new ArrayList<>();
+        for (Identifier identifier : this.supportedServerboundPackets.keySet()) {
+            AxiomPermission permission = this.protocolPermissions.get(identifier);
+            if (permission == null || (!paletteOnly && this.hasPermission(player, permission))) {
+                supportedPackets.add(identifier);
+            }
         }
-
-        this.tickPlayer(player, true);
-
-        if (!this.paletteOnlyAxiomPlayers.contains(player.getUniqueId())) {
-            this.sendInitialPackets(player);
-        }
+        return supportedPackets;
     }
 
     private void sendInitialPackets(Player player) {
@@ -719,6 +741,11 @@ public class AxiomPaper extends JavaPlugin implements Listener {
         }
 
         if (updateRestrictions) {
+            List<Identifier> supportedPackets = this.calculateSupportedPackets(player);
+            if (!supportedPackets.equals(this.playerSupportedPackets.put(player.getUniqueId(), supportedPackets))) {
+                this.sendEnable(player, supportedPackets);
+            }
+
             Restrictions restrictions = this.calculateRestrictions(player);
 
             boolean restrictionsChanged;
@@ -748,8 +775,9 @@ public class AxiomPaper extends JavaPlugin implements Listener {
     private Restrictions calculateRestrictions(Player player) {
         if (this.paletteOnlyAxiomPlayers.contains(player.getUniqueId())) {
             Restrictions restrictions = new Restrictions();
-            restrictions.allowedPermissions = EnumSet.noneOf(AxiomPermission.class);
-            restrictions.deniedPermissions = EnumSet.of(AxiomPermission.DEFAULT);
+            restrictions.allowedPermissions = EnumSet.of(AxiomPermission.ALL);
+            restrictions.infiniteReachLimit = this.infiniteReachLimit;
+            restrictions.bounds = Set.of(new PlotSquaredIntegration.PlotBox(BlockPos.ZERO, BlockPos.ZERO));
             return restrictions;
         }
 
@@ -800,20 +828,23 @@ public class AxiomPaper extends JavaPlugin implements Listener {
             }
         }
 
+        EnumSet<AxiomPermission> visible = this.calculateVisiblePermissions(permissionSet);
         EnumSet<AxiomPermission> allowed = EnumSet.noneOf(AxiomPermission.class);
         EnumSet<AxiomPermission> denied = EnumSet.noneOf(AxiomPermission.class);
 
-        for (AxiomPermission permission : permissionSet.explicitlyAllowed) {
-            if (permission.parent != null && permissionSet.explicitlyAllowed.contains(permission.parent)) {
-                continue;
+        if (visible.containsAll(EnumSet.complementOf(EnumSet.of(AxiomPermission.ALL)))) {
+            allowed.add(AxiomPermission.ALL);
+        } else {
+            for (AxiomPermission permission : visible) {
+                if (permission.parent == null || !visible.contains(permission.parent)) {
+                    allowed.add(permission);
+                }
             }
-            allowed.add(permission);
-        }
-        for (AxiomPermission permission : permissionSet.explicitlyDenied) {
-            if (permission.parent != null && permissionSet.explicitlyDenied.contains(permission.parent)) {
-                continue;
+            for (AxiomPermission permission : EnumSet.complementOf(visible)) {
+                if (permission.parent != null && visible.contains(permission.parent)) {
+                    denied.add(permission);
+                }
             }
-            denied.add(permission);
         }
 
         Restrictions restrictions = new Restrictions();
@@ -824,8 +855,63 @@ public class AxiomPaper extends JavaPlugin implements Listener {
         return restrictions;
     }
 
+    private EnumSet<AxiomPermission> calculateVisiblePermissions(AxiomPermissionSet permissionSet) {
+        AxiomPermission[] permissions = AxiomPermission.values();
+        EnumSet<AxiomPermission> visible = EnumSet.noneOf(AxiomPermission.class);
+        EnumSet<AxiomPermission> parents = EnumSet.noneOf(AxiomPermission.class);
+        EnumSet<AxiomPermission> partial = EnumSet.noneOf(AxiomPermission.class);
+
+        for (int i = permissions.length - 1; i >= 0; i--) {
+            AxiomPermission permission = permissions[i];
+
+            boolean isVisible;
+            if (permission == AxiomPermission.ALL) {
+                isVisible = permissionSet.contains(permission);
+            } else if (parents.contains(permission)) {
+                isVisible = permissionSet.contains(permission) || !partial.contains(permission);
+            } else {
+                isVisible = permissionSet.contains(permission) || this.isEnforcedWithoutRestriction(permission);
+            }
+
+            if (isVisible) {
+                visible.add(permission);
+            }
+            if (permission.parent != null) {
+                parents.add(permission.parent);
+                if (!isVisible) {
+                    partial.add(permission.parent);
+                }
+            }
+        }
+
+        return visible;
+    }
+
+    private boolean isEnforcedWithoutRestriction(AxiomPermission permission) {
+        if (permission == AxiomPermission.BUILD_NBT) {
+            return true;
+        }
+        if (!this.protocolPermissions.containsValue(permission)) {
+            return false;
+        }
+        for (AxiomPermission parent = permission.parent; parent != null; parent = parent.parent) {
+            if (parent == AxiomPermission.DEFAULT) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void registerPacketHandler(String name, PacketHandler handler, Messenger messenger) {
-        this.supportedServerboundPackets.put(Identifier.fromNamespaceAndPath("axiom", name), handler);
+        this.registerPacketHandler(name, handler, messenger, null);
+    }
+
+    private void registerPacketHandler(String name, PacketHandler handler, Messenger messenger, @Nullable AxiomPermission protocolPermission) {
+        Identifier identifier = Identifier.fromNamespaceAndPath("axiom", name);
+        this.supportedServerboundPackets.put(identifier, handler);
+        if (protocolPermission != null) {
+            this.protocolPermissions.put(identifier, protocolPermission);
+        }
         messenger.registerIncomingPluginChannel(this, "axiom:"+name, new WrapperPacketListener(handler));
     }
 

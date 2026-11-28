@@ -71,13 +71,27 @@ public class SetBlockPacketListener implements PacketHandler {
         }
     }
 
+    private void reject(Player bukkitPlayer, FriendlyByteBuf friendlyByteBuf) {
+        int limit = this.plugin.getPacketCollectionReadLimit();
+        NetworkHelper.readLinkedHashMap(friendlyByteBuf, buf -> buf.readBlockPos(), buf -> buf.readVarInt(), limit);
+        if (friendlyByteBuf.readBoolean()) {
+            NetworkHelper.readLinkedHashSet(friendlyByteBuf, buf -> buf.readBlockPos(), limit);
+        }
+        friendlyByteBuf.readVarInt();
+        friendlyByteBuf.readBoolean();
+        NetworkHelper.readBlockHitResult(friendlyByteBuf);
+        friendlyByteBuf.readEnum(InteractionHand.class);
+        int sequenceId = friendlyByteBuf.readVarInt();
+
+        if (sequenceId >= 0) {
+            ((CraftPlayer)bukkitPlayer).getHandle().connection.ackBlockChangesUpTo(sequenceId);
+        }
+    }
+
     @Override
     public void onReceive(Player bukkitPlayer, FriendlyByteBuf friendlyByteBuf) {
-        if (!this.plugin.canUseAxiom(bukkitPlayer, AxiomPermission.BUILD_PLACE)) {
-            return;
-        }
-
-        if (!this.plugin.canModifyWorld(bukkitPlayer, bukkitPlayer.getWorld())) {
+        if (!this.plugin.canUseAxiom(bukkitPlayer, AxiomPermission.BUILD_PLACE) || !this.plugin.canModifyWorld(bukkitPlayer, bukkitPlayer.getWorld())) {
+            this.reject(bukkitPlayer, friendlyByteBuf);
             return;
         }
 

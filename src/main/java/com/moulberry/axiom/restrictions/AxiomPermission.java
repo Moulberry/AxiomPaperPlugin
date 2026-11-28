@@ -22,6 +22,7 @@ public enum AxiomPermission {
 
     BUILD_DANGEROUS(null, "axiom.build_dangerous.*"),
     BUILD_DANGEROUS_TICK(null, "axiom.build_dangerous.tick"),
+    BUILD_DANGEROUS_FIX_AREA(null, "axiom.build_dangerous.fix_area"),
 
     // The following permissions are the default permissions
     DEFAULT(null, "axiom.default"),
@@ -102,6 +103,7 @@ public enum AxiomPermission {
     TOOL_SMOOTH(TOOL, "axiom.tool.smooth"),
     TOOL_DISTORT(TOOL, "axiom.tool.distort"),
     TOOL_ROUGHEN(TOOL, "axiom.tool.roughen"),
+    TOOL_BLEND(TOOL, "axiom.tool.blend"),
     TOOL_SHATTER(TOOL, "axiom.tool.shatter"),
     TOOL_EXTRUDE(TOOL, "axiom.tool.extrude"),
     TOOL_MODIFY(TOOL, "axiom.tool.modify"),
