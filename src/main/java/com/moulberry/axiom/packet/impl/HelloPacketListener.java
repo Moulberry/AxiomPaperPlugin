@@ -3,7 +3,6 @@ package com.moulberry.axiom.packet.impl;
 import com.moulberry.axiom.*;
 import com.moulberry.axiom.blueprint.DFUHelper;
 import com.moulberry.axiom.packet.PacketHandler;
-import com.moulberry.axiom.restrictions.AxiomPermission;
 import com.moulberry.axiom.viaversion.ViaVersionHelper;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.kyori.adventure.text.Component;
@@ -57,7 +56,7 @@ public class HelloPacketListener implements PacketHandler {
         if (!validHandshake) {
             this.plugin.sendGoodbyeReason(player, "Invalid handshake ID");
             return;
-        } else if (!this.plugin.hasPermission(player, AxiomPermission.USE)) {
+        } else if (!this.plugin.canActivateAxiom(player)) {
             this.plugin.sendGoodbyeReason(player, "Missing axiom.use permission");
             return;
         }

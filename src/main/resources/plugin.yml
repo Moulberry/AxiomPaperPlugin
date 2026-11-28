@@ -56,6 +56,10 @@ permissions:
       axiom.build_dangerous.tick: true
   axiom.debug:
     description: Allows use of the /axiompaperdebug command
+  axiom.color_picker:
+    description: Allows use of the colour picker without axiom.use
+  axiom.gradient_helper:
+    description: Allows use of the gradient helper without axiom.use
 
   # Default permissions (recommended for public servers)
   axiom.use:

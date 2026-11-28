@@ -78,6 +78,7 @@ public class AxiomPaper extends JavaPlugin implements Listener {
     public static AxiomPaper PLUGIN; // tsk tsk tsk
 
     private final Set<UUID> activeAxiomPlayers = new HashSet<>();
+    private final Set<UUID> paletteOnlyAxiomPlayers = new HashSet<>();
     private final Set<UUID> sentDisableReasonPlayers = new HashSet<>();
     private final Object2LongOpenHashMap<UUID> pendingHandshakeIds = new Object2LongOpenHashMap<>();
 
@@ -391,7 +392,8 @@ public class AxiomPaper extends JavaPlugin implements Listener {
                 allPlayers.add(player.getUniqueId());
 
                 if (this.activeAxiomPlayers.contains(uuid)) {
-                    if (!this.hasPermission(player, AxiomPermission.USE)) {
+                    boolean modeChanged = this.paletteOnlyAxiomPlayers.contains(uuid) != this.shouldBePaletteOnly(player);
+                    if (modeChanged || !this.canActivateAxiom(player)) {
                         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
                         buf.writeBoolean(false);
                         VersionHelper.sendCustomPayload(player, "axiom:enable", ByteBufUtil.getBytes(buf));
@@ -399,7 +401,7 @@ public class AxiomPaper extends JavaPlugin implements Listener {
                         stillActiveAxiomPlayers.add(uuid);
                         tickPlayer(player, true);
                     }
-                } else if (this.hasPermission(player, AxiomPermission.USE)) {
+                } else if (this.canActivateAxiom(player)) {
                     if (!this.pendingHandshakeIds.containsKey(uuid)) {
                         long id = ThreadLocalRandom.current().nextLong();
                         if (id == 0) {
@@ -430,6 +432,7 @@ public class AxiomPaper extends JavaPlugin implements Listener {
             this.skipCurrentTunnelPacket.retainAll(stillActiveAxiomPlayers);
 
             this.activeAxiomPlayers.retainAll(stillActiveAxiomPlayers);
+            this.paletteOnlyAxiomPlayers.retainAll(stillActiveAxiomPlayers);
             this.availableDispatchSends.keySet().retainAll(stillActiveAxiomPlayers);
             this.playerRestrictions.keySet().retainAll(stillActiveAxiomPlayers);
             this.playerBlockRegistry.keySet().retainAll(stillActiveAxiomPlayers);
@@ -461,7 +464,7 @@ public class AxiomPaper extends JavaPlugin implements Listener {
     }
 
     public void handleTunnelBuffer(Player player, byte[] bytes) {
-        if (!this.activeAxiomPlayers.contains(player.getUniqueId())) {
+        if (!this.canUseAxiom(player)) {
             return;
         }
         if (bytes.length > this.configuration.getInt("tunnel-split-size", 31000)) {
@@ -635,9 +638,17 @@ public class AxiomPaper extends JavaPlugin implements Listener {
         this.playerPermissions.remove(player.getUniqueId());
         this.playerRestrictions.remove(player.getUniqueId());
 
+        if (this.shouldBePaletteOnly(player)) {
+            this.paletteOnlyAxiomPlayers.add(player.getUniqueId());
+        } else {
+            this.paletteOnlyAxiomPlayers.remove(player.getUniqueId());
+        }
+
         this.tickPlayer(player, true);
 
-        this.sendInitialPackets(player);
+        if (!this.paletteOnlyAxiomPlayers.contains(player.getUniqueId())) {
+            this.sendInitialPackets(player);
+        }
     }
 
     private void sendInitialPackets(Player player) {
@@ -735,6 +746,13 @@ public class AxiomPaper extends JavaPlugin implements Listener {
     }
 
     private Restrictions calculateRestrictions(Player player) {
+        if (this.paletteOnlyAxiomPlayers.contains(player.getUniqueId())) {
+            Restrictions restrictions = new Restrictions();
+            restrictions.allowedPermissions = EnumSet.noneOf(AxiomPermission.class);
+            restrictions.deniedPermissions = EnumSet.of(AxiomPermission.DEFAULT);
+            return restrictions;
+        }
+
         if (player.isOp() || player.hasPermission("axiom.all")) {
             Restrictions restrictions = new Restrictions();
             restrictions.allowedPermissions = EnumSet.of(AxiomPermission.ALL);
@@ -824,11 +842,24 @@ public class AxiomPaper extends JavaPlugin implements Listener {
     }
 
     public boolean canUseAxiom(Player player) {
-        return this.activeAxiomPlayers.contains(player.getUniqueId());
+        UUID uuid = player.getUniqueId();
+        return this.activeAxiomPlayers.contains(uuid) && !this.paletteOnlyAxiomPlayers.contains(uuid);
     }
 
     public boolean canUseAxiom(Player player, AxiomPermission axiomPermission) {
-        return this.activeAxiomPlayers.contains(player.getUniqueId()) && hasPermission(player, axiomPermission);
+        return this.canUseAxiom(player) && hasPermission(player, axiomPermission);
+    }
+
+    public boolean canActivateAxiom(Player player) {
+        return this.hasPermission(player, AxiomPermission.USE) || hasPalettePermission(player);
+    }
+
+    private boolean shouldBePaletteOnly(Player player) {
+        return !this.hasPermission(player, AxiomPermission.USE) && hasPalettePermission(player);
+    }
+
+    private static boolean hasPalettePermission(Player player) {
+        return player.hasPermission("axiom.color_picker") || player.hasPermission("axiom.gradient_helper");
     }
 
     public AxiomPermissionSet getPermissions(Player player) {
@@ -968,7 +999,7 @@ public class AxiomPaper extends JavaPlugin implements Listener {
     public void onChangedWorld(PlayerChangedWorldEvent event) {
         this.clearCachedPermissionsFor(event.getPlayer().getUniqueId());
 
-        if (!this.activeAxiomPlayers.contains(event.getPlayer().getUniqueId())) {
+        if (!this.canUseAxiom(event.getPlayer())) {
             return;
         }
 
