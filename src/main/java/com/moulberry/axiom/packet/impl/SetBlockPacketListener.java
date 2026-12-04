@@ -126,21 +126,27 @@ public class SetBlockPacketListener implements PacketHandler {
                         continue;
                     }
 
-                    boolean logPlacement = false;
-
-                    if (CoreProtectIntegration.isEnabled()) {
-                        BlockState old = player.level().getBlockState(blockPos);
-                        if (old != blockState) {
-                            CoreProtectIntegration.logRemoval(bukkitPlayer.getName(), old, world, blockPos);
-                            logPlacement = true;
+                    BlockState old = null;
+                    if (CoreProtectIntegration.isEnabled() || Integration.hasBlockChangeListeners()) {
+                        old = player.level().getBlockState(blockPos);
+                        if (old == blockState) {
+                            old = null;
                         }
+                    }
+
+                    if (old != null && CoreProtectIntegration.isEnabled()) {
+                        CoreProtectIntegration.logRemoval(bukkitPlayer.getName(), old, world, blockPos);
                     }
 
                     // Place block
                     player.level().setBlock(blockPos, blockState, 3);
 
-                    if (logPlacement) {
-                        CoreProtectIntegration.logPlacement(bukkitPlayer.getName(), blockState, world, blockPos);
+                    if (old != null) {
+                        if (CoreProtectIntegration.isEnabled()) {
+                            CoreProtectIntegration.logPlacement(bukkitPlayer.getName(), blockState, world, blockPos);
+                        }
+
+                        Integration.blockChanged(bukkitPlayer, world, blockPos.getX(), blockPos.getY(), blockPos.getZ(), old, blockState);
                     }
                 }
             } else {
@@ -173,20 +179,26 @@ public class SetBlockPacketListener implements PacketHandler {
                         }
                     }
 
-                    boolean logPlacement = false;
-
-                    if (CoreProtectIntegration.isEnabled()) {
-                        BlockState old = player.level().getBlockState(blockPos);
-                        if (old != blockState) {
-                            CoreProtectIntegration.logRemoval(bukkitPlayer.getName(), old, world, blockPos);
-                            logPlacement = true;
+                    BlockState old = null;
+                    if (CoreProtectIntegration.isEnabled() || Integration.hasBlockChangeListeners()) {
+                        old = player.level().getBlockState(blockPos);
+                        if (old == blockState) {
+                            old = null;
                         }
+                    }
+
+                    if (old != null && CoreProtectIntegration.isEnabled()) {
+                        CoreProtectIntegration.logRemoval(bukkitPlayer.getName(), old, world, blockPos);
                     }
 
                     player.level().setBlock(blockPos, blockState, updateNeighborsForThisBlock ? 3 : 18);
 
-                    if (logPlacement) {
-                        CoreProtectIntegration.logPlacement(bukkitPlayer.getName(), blockState, world, blockPos);
+                    if (old != null) {
+                        if (CoreProtectIntegration.isEnabled()) {
+                            CoreProtectIntegration.logPlacement(bukkitPlayer.getName(), blockState, world, blockPos);
+                        }
+
+                        Integration.blockChanged(bukkitPlayer, world, blockPos.getX(), blockPos.getY(), blockPos.getZ(), old, blockState);
                     }
                 }
                 for (Map.Entry<BlockPos, BlockState> entry : delayedSetWithoutUpdates.entrySet()) {
@@ -388,6 +400,8 @@ public class SetBlockPacketListener implements PacketHandler {
                 CoreProtectIntegration.logRemoval(changedBy, old, world, changedPos);
                 CoreProtectIntegration.logPlacement(changedBy, blockState, world, changedPos);
             }
+
+            Integration.blockChanged(bukkitPlayer, world, bx, by, bz, old, blockState);
         }
 
         boolean nowHasOnlyAir = section.hasOnlyAir();
