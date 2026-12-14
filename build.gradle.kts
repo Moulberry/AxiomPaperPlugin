@@ -10,7 +10,7 @@ plugins {
 var modVersion = "6.0.1"
 
 group = "com.moulberry.axiom"
-version = "${modVersion}+26.3"
+version = "${modVersion}+26.4"
 description = "Serverside component for Axiom on Paper"
 
 java {
@@ -40,7 +40,7 @@ repositories {
 }
 
 dependencies {
-    paperweight.paperDevBundle("26.3.build.28-alpha")
+    paperweight.paperDevBundle("26.4.build.67-alpha")
 
     // Zstd Compression Library
     implementation(libs.zstd.jni)
@@ -80,7 +80,7 @@ tasks {
                 "name" to project.name,
                 "version" to project.version,
                 "description" to project.description,
-                "apiVersion" to "26.3"
+                "apiVersion" to "26.4"
         )
         inputs.properties(props)
         filesMatching("plugin.yml") {

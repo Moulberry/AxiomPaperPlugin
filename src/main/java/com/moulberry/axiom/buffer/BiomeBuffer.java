@@ -63,6 +63,14 @@ public class BiomeBuffer {
         });
     }
 
+    public BiomeBuffer scaleUp4x() {
+        return new BiomeBuffer(this.map.scaleUp4x(), this.palette, this.paletteReverse);
+    }
+
+    public BiomeBuffer scaleDown4x() {
+        return new BiomeBuffer(this.map.scaleDown4x(), this.palette, this.paletteReverse);
+    }
+
     public ResourceKey<Biome> get(int quartX, int quartY, int quartZ) {
         int index = this.map.get(quartX, quartY, quartZ) & 0xFF;
         if (index == 0) return null;

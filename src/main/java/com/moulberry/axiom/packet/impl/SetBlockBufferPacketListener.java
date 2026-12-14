@@ -127,24 +127,33 @@ public class SetBlockBufferPacketListener implements PacketHandler {
 
                 Registry<Biome> registry = registryOptional.get();
 
-                biomeBuffer.forEachEntry((x, y, z, biome) -> {
-                    int cy = y >> 2;
+                BiomeBuffer scaledBiomeBuffer;
+
+                int protocolVersion = this.plugin.getProtocolVersionFor(player.getUUID());
+                if (protocolVersion < 778) {
+                    scaledBiomeBuffer = biomeBuffer.scaleUp4x();
+                } else {
+                    scaledBiomeBuffer = biomeBuffer;
+                }
+
+                scaledBiomeBuffer.forEachEntry((x, y, z, biome) -> {
+                    int cy = y >> 4;
                     if (cy < minSection || cy > maxSection) {
                         return;
                     }
 
                     var holder = registry.get(biome);
                     if (holder.isPresent()) {
-                        LevelChunk chunk = (LevelChunk) world.getChunk(x >> 2, z >> 2, ChunkStatus.FULL, false);
+                        LevelChunk chunk = (LevelChunk) world.getChunk(x >> 4, z >> 4, ChunkStatus.FULL, false);
                         if (chunk == null) return;
 
                         var section = chunk.getSection(cy - minSection);
                         PalettedContainer<Holder<Biome>> container = (PalettedContainer<Holder<Biome>>) section.getBiomes();
 
                         if (!Integration.canPlaceBlock(player.getBukkitEntity(),
-                            new Location(player.getBukkitEntity().getWorld(), (x<<2)+1, (y<<2)+1, (z<<2)+1))) return;
+                            new Location(player.getBukkitEntity().getWorld(), x, y, z))) return;
 
-                        container.set(x & 3, y & 3, z & 3, holder.get());
+                        container.set(x & 15, y & 15, z & 15, holder.get());
                         changedChunks.add(chunk);
                     }
                 });

@@ -1,15 +1,13 @@
 package com.moulberry.axiom.buffer;
 
-import com.google.common.util.concurrent.RateLimiter;
 import com.moulberry.axiom.AxiomConstants;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongFunction;
 
 public class Position2ByteMap {
@@ -181,6 +179,34 @@ public class Position2ByteMap {
         }
 
         return this.lastChunk;
+    }
+
+    public Position2ByteMap scaleUp4x() {
+        Position2ByteMap newMap = new Position2ByteMap(this.defaultValue);
+        this.forEachEntry((x, y, z, value) -> newMap.put(x*4, y*4, z*4, value));
+        return newMap;
+    }
+
+    public Position2ByteMap scaleDown4x() {
+        byte defaultValue = this.defaultValue;
+        Position2ByteMap newMap = new Position2ByteMap(defaultValue);
+        Position2ByteMap count = new Position2ByteMap();
+        this.forEachEntry((x, y, z, value) -> {
+            if (value == defaultValue) {
+                return;
+            }
+            int x2 = x >> 2;
+            int y2 = y >> 2;
+            int z2 = z >> 2;
+            byte old = newMap.get(x2, y2, z2);
+            if (value == old) {
+                count.add(x2, y2, z2, (byte) 1);
+            } else if (count.add(x2, y2, z2, (byte) -1) < 0) {
+                count.put(x2, y2, z2, (byte) 1);
+                newMap.put(x2, y2, z2, value);
+            }
+        });
+        return newMap;
     }
 
 }

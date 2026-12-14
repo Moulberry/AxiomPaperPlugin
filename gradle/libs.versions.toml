@@ -10,7 +10,7 @@ luckperms = "5.4"
 
 # Plugins
 paperweight-userdev = "2.0.0-SNAPSHOT"
-run-paper = "3.0.2"
+run-paper = "3.1.0"
 shadow = "9.3.0"
 
 [libraries]
