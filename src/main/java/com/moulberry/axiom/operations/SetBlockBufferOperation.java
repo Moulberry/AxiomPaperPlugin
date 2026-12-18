@@ -282,12 +282,16 @@ public class SetBlockBufferOperation implements PendingOperation {
                                 }
                             }
 
-                            if (CoreProtectIntegration.isEnabled() && old != blockState) {
-                                String changedBy = player.getBukkitEntity().getName();
-                                BlockPos changedPos = new BlockPos(bx, by, bz);
+                            if (old != blockState) {
+                                if (CoreProtectIntegration.isEnabled()) {
+                                    String changedBy = player.getBukkitEntity().getName();
+                                    BlockPos changedPos = new BlockPos(bx, by, bz);
 
-                                CoreProtectIntegration.logRemoval(changedBy, old, level.getWorld(), changedPos);
-                                CoreProtectIntegration.logPlacement(changedBy, blockState, level.getWorld(), changedPos);
+                                    CoreProtectIntegration.logRemoval(changedBy, old, level.getWorld(), changedPos);
+                                    CoreProtectIntegration.logPlacement(changedBy, blockState, level.getWorld(), changedPos);
+                                }
+
+                                Integration.blockChanged(player.getBukkitEntity(), level.getWorld(), bx, by, bz, old, blockState);
                             }
                         }
                     }

@@ -8,6 +8,7 @@ import com.moulberry.axiom.commands.AxiomMigrateCommand;
 import com.moulberry.axiom.event.AxiomCreateWorldPropertiesEvent;
 import com.moulberry.axiom.event.AxiomHandshakeEvent;
 import com.moulberry.axiom.event.AxiomModifyWorldEvent;
+import com.moulberry.axiom.integration.Integration;
 import com.moulberry.axiom.integration.coreprotect.CoreProtectIntegration;
 import com.moulberry.axiom.integration.plotsquared.PlotSquaredIntegration;
 import com.moulberry.axiom.listener.LuckPermsListener;
@@ -943,6 +944,7 @@ public class AxiomPaper extends JavaPlugin implements Listener {
     public void onPluginUnload(PluginDisableEvent disableEvent) {
         ImplServerCustomBlocks.unregisterAll(disableEvent.getPlugin());
         ImplServerCustomDisplays.unregisterAll(disableEvent.getPlugin());
+        Integration.unregisterBlockChangeListener(disableEvent.getPlugin());
     }
 
     @EventHandler
