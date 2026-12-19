@@ -59,16 +59,17 @@ public class ViaVersionHelper {
 
             MappingData mappingData = protocolPathEntry.protocol().getMappingData();
 
+            // Protocols without mapping data do not change any registry IDs
+            // (e.g. minor protocol updates that only change packets), so keep the current mapper
             if (mappingData == null) {
-                blockRegistryErrorCache.put(playerVersion, "Failed to load mapping data (" + protocolPathEntry + ")");
-                throw new RuntimeException("Failed to load mapping data (" + protocolPathEntry + ")");
+                continue;
             }
 
             Mappings blockStateMappings = mappingData.getBlockStateMappings();
 
+            // Mapping data without block state mappings also leaves block state IDs unchanged
             if (blockStateMappings == null) {
-                blockRegistryErrorCache.put(playerVersion, "Failed to load BlockState mappings (" + protocolPathEntry + ")");
-                throw new RuntimeException("Failed to load BlockState mappings (" + protocolPathEntry + ")");
+                continue;
             }
 
             mapper = ViaVersionHelper.applyMappings(mapper, blockStateMappings);
